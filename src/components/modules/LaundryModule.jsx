@@ -356,7 +356,6 @@ function QuickView({ thang, items, dailyRows, flags = {}, canEdit, onPickDay, on
     return mp;
   }, [dailyRows]);
 
-  const daysWithData = useMemo(() => new Set(dailyRows.map((r) => Number(String(r.ngay).slice(8, 10)))), [dailyRows]);
   const keyOf = (ten, d, f) => `${ten}|${d}|${f}`;
   const baseVal = (ten, d, f) => dayMap[ten]?.[d]?.[f] || 0;
   const getVal = (ten, d, f) => { const k = keyOf(ten, d, f); return k in edits ? edits[k] : baseVal(ten, d, f); };
@@ -422,7 +421,7 @@ function QuickView({ thang, items, dailyRows, flags = {}, canEdit, onPickDay, on
     if (!canEdit) return <td title={flTitle} className={`${base} ${fl ? FLAG_BG[fl] : tone} ${extra}`}>{cell(Number(val) || 0)}</td>;
     return (
       <td title={flTitle} className={`border border-[#141414]/30 p-0 ${changed ? 'bg-yellow-200' : fl ? FLAG_BG[fl] : tone}`}>
-        <DecimalInput data-g={g} data-r={rr} data-c={d} hideZero={!daysWithData.has(Number(d))} value={val} onChange={(e) => setEdit(ten, d, f, e.target.value)}
+        <DecimalInput data-g={g} data-r={rr} data-c={d} value={val} onChange={(e) => setEdit(ten, d, f, e.target.value)}
           className={`w-[34px] bg-transparent px-1 py-0.5 text-right text-[11px] focus:bg-yellow-200 focus:outline-none focus:ring-1 focus:ring-yellow-500 ${extra}`} />
       </td>
     );
