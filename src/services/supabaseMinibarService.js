@@ -337,7 +337,8 @@ export async function getMinibarSummary(thang) {
     const transferFB = fbfo.FBTransfer || 0;
     const transferFO = fbfo.FOTransfer || 0;
     const setupFloors = setupMap[key] || 0;
-    const setupRoom = setupFloors + (Number(fbfo.FBTonDau) || 0);
+    // Set up = (Set up theo tầng + Tồn đầu FB) − Transfer FB
+    const setupRoom = setupFloors + (Number(fbfo.FBTonDau) || 0) - transferFB;
 
     const tonSachVo = (tonDau + nhap) - (billed + noCharge + foc + transferFO + transferFB);
     const tonThucTe = tonKho + setupRoom;
