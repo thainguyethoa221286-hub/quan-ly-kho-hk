@@ -25,17 +25,17 @@ const TABS = [
 function SubBar({ views, actions }) {
   const badgeCls = { red: 'bg-red-100 text-red-700', green: 'bg-emerald-100 text-emerald-700' };
   return (
-    <div className="mb-4 flex flex-wrap items-end justify-between gap-x-3 gap-y-2 border-b-2 border-slate-200 print:hidden">
-      <div className="flex flex-wrap gap-1">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg border-2 border-slate-400 bg-slate-100 p-1.5 print:hidden">
+      <div className="flex flex-wrap gap-1.5">
         {views.map((v) => (
           <button key={v.id} disabled={v.disabled} onClick={v.onClick} title={v.title}
-            className={`-mb-[2px] flex items-center gap-1.5 rounded-t-lg border-b-[3px] px-4 py-2 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${v.active ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-transparent text-slate-500 hover:bg-slate-100 hover:text-[#141414]'}`}>
+            className={`flex items-center gap-1.5 rounded-md border-2 px-4 py-1.5 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${v.active ? 'border-emerald-600 bg-emerald-600 text-white shadow' : 'border-slate-400 bg-white text-slate-700 hover:border-[#141414] hover:bg-slate-50'}`}>
             {v.icon}{v.label}
-            {v.badge && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${badgeCls[v.badge.tone] || 'bg-slate-100 text-slate-600'}`}>{v.badge.text}</span>}
+            {v.badge && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${v.active ? 'bg-white text-emerald-800' : (badgeCls[v.badge.tone] || 'bg-slate-100 text-slate-600')}`}>{v.badge.text}</span>}
           </button>
         ))}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2 pb-1.5">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }
@@ -1077,12 +1077,14 @@ function DayDetailModal({ row, kind, lgRecord, fileName, thang, flags = {}, canE
 // ====================================================================
 // XEM NHANH ĐỐI SOÁT (giống Xem nhanh ở Nhập liệu daily + có giá tiền như file báo cáo)
 // ====================================================================
-function ReconQuickView({ thang, data, rowsMain, rowsRw, canEdit, onSaveRecords, onClose }) {
+function ReconQuickView({ thang, data, rowsMain, rowsRw, flags = {}, onClose }) {
   const [y, m] = thang.split('-').map(Number);
   const dim = daysInMonth(thang);
   const days = Array.from({ length: dim }, (_, i) => i + 1);
   const weekday = (d) => ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][new Date(y, m - 1, d).getDay()];
-  const [src, setSrc] = useState('lg'); // 'lg' = số Nhà giặt (sửa được) | 'app' = số App (chỉ xem)
+  const src = 'app'; // chỉ xem số App
+  const canEdit = false;
+  const onSaveRecords = async () => {};
   const [edits, setEdits] = useState({}); // key: `${kind}|${ten}|${d}|${A/B}` hoặc `${kind}|${ten}|nodk|sl|gia`
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -1196,8 +1198,6 @@ function ReconQuickView({ thang, data, rowsMain, rowsRw, canEdit, onSaveRecords,
               <th className="border border-white/20 bg-sky-700 px-1.5 py-1">TỔNG GIẶT</th>
               <th className="border border-white/20 bg-sky-700 px-1.5 py-1">ĐƠN GIÁ</th>
               <th className="border border-white/20 bg-sky-700 px-1.5 py-1">THÀNH TIỀN</th>
-              <th className="border border-white/20 bg-slate-600 px-1.5 py-1">TIỀN APP</th>
-              <th className="border border-white/20 bg-slate-600 px-1.5 py-1">LỆCH TIỀN</th>
             </>}
           </tr>
         </thead>
@@ -1209,8 +1209,8 @@ function ReconQuickView({ thang, data, rowsMain, rowsRw, canEdit, onSaveRecords,
               const k = `${kind}|${row.ten}|${d}|${f}`;
               const val = dayVal(row, d, f);
               const x = row.days[d - 1];
-              const differs = row.hasDays && (f === 'A' ? x.dDo : x.dSach) !== 0;
-              const bg = k in edits && src === 'lg' ? 'bg-yellow-200' : differs ? 'bg-red-200' : tone;
+              const fl = flags[flagKey(row.ten, d, f === 'A' ? K.flA : K.flB)];
+              const bg = fl ? FLAG_BG[fl] : tone;
               if (!editable || !row.hasDays) return <td key={d} className={`${base} ${bg} ${extra}`}>{cell(num(val))}</td>;
               return (
                 <td key={d} className={`border border-[#141414]/30 p-0 ${bg}`}>
@@ -1238,8 +1238,6 @@ function ReconQuickView({ thang, data, rowsMain, rowsRw, canEdit, onSaveRecords,
                       {editable ? <DecimalInput hideZero={false} value={c.gia} onChange={(e) => setSide(row, 'gia', e.target.value)} className={`w-[64px] ${inCls}`} /> : <span className="block px-1.5 text-right text-[11px]">{fmtNumber(c.gia)}</span>}
                     </td>
                     <td rowSpan={2} className={`${base} font-semibold`}>{fmtNumber(c.tien)}</td>
-                    <td rowSpan={2} className={`${base} text-slate-500`}>{fmtNumber(c.appTien)}</td>
-                    <td rowSpan={2} className={`${base} font-bold ${c.appTien - c.tien !== 0 ? 'text-red-600' : 'text-slate-400'}`}>{c.appTien - c.tien > 0 ? '+' : ''}{fmtNumber(c.appTien - c.tien)}</td>
                   </>}
                 </tr>
                 <tr>
@@ -1253,18 +1251,16 @@ function ReconQuickView({ thang, data, rowsMain, rowsRw, canEdit, onSaveRecords,
           {showMoney && (
             <>
               <tr className="font-bold">
-                <td colSpan={3 + dim + 5} className="border border-[#141414]/30 bg-slate-100 px-2 py-1 text-right text-[11px]">TỔNG CỘNG (CHƯA VAT)</td>
+                <td colSpan={3 + dim + 3} className="border border-[#141414]/30 bg-slate-100 px-2 py-1 text-right text-[11px]">TỔNG CỘNG (CHƯA VAT)</td>
                 <td className={`${base} bg-slate-100`}>{fmtNumber(sumTien)}</td>
-                <td className={`${base} bg-slate-100 text-slate-500`}>{fmtNumber(sumAppTien)}</td>
-                <td className={`${base} bg-slate-100 ${sumAppTien - sumTien !== 0 ? 'text-red-600' : ''}`}>{sumAppTien - sumTien > 0 ? '+' : ''}{fmtNumber(sumAppTien - sumTien)}</td>
               </tr>
               <tr>
-                <td colSpan={3 + dim + 5} className="border border-[#141414]/30 px-2 py-1 text-right text-[11px]">VAT {VAT_RATE * 100}%</td>
-                <td className={base}>{fmtNumber(vat)}</td><td className={`${base} text-slate-500`}>{fmtNumber(vatApp)}</td><td className={base}>{fmtNumber(vatApp - vat)}</td>
+                <td colSpan={3 + dim + 3} className="border border-[#141414]/30 px-2 py-1 text-right text-[11px]">VAT {VAT_RATE * 100}%</td>
+                <td className={base}>{fmtNumber(vat)}</td>
               </tr>
               <tr className="font-bold">
-                <td colSpan={3 + dim + 5} className="border border-[#141414]/30 bg-yellow-100 px-2 py-1 text-right text-[11px]">TỔNG THANH TOÁN</td>
-                <td className={`${base} bg-yellow-100`}>{fmtNumber(sumTien + vat)}</td><td className={`${base} bg-yellow-100 text-slate-500`}>{fmtNumber(sumAppTien + vatApp)}</td><td className={`${base} bg-yellow-100`}>{fmtNumber(sumAppTien + vatApp - sumTien - vat)}</td>
+                <td colSpan={3 + dim + 3} className="border border-[#141414]/30 bg-yellow-100 px-2 py-1 text-right text-[11px]">TỔNG THANH TOÁN</td>
+                <td className={`${base} bg-yellow-100`}>{fmtNumber(sumTien + vat)}</td>
               </tr>
             </>
           )}
@@ -1277,12 +1273,8 @@ function ReconQuickView({ thang, data, rowsMain, rowsRw, canEdit, onSaveRecords,
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2" onClick={tryClose}>
       <div className="max-h-[94vh] w-full max-w-[98vw] overflow-auto rounded border border-[#141414] bg-white p-3 shadow-2xl" onClick={(e) => e.stopPropagation()} onKeyDown={gridKeyNav}>
         <div className="sticky left-0 mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-bold">XEM NHANH ĐỐI SOÁT NHÀ GIẶT THÁNG {pad2(m)}/{y}</h2>
+          <h2 className="text-sm font-bold">XEM NHANH SỐ APP SAU ĐỐI SOÁT THÁNG {pad2(m)}/{y}</h2>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex overflow-hidden rounded-lg border border-slate-300 text-xs font-bold">
-              <button onClick={() => setSrc('lg')} className={`px-3 py-1.5 ${src === 'lg' ? 'bg-purple-600 text-white' : 'bg-white hover:bg-slate-100'}`}>Số NHÀ GIẶT</button>
-              <button onClick={() => setSrc('app')} className={`px-3 py-1.5 ${src === 'app' ? 'bg-yellow-400 text-[#141414]' : 'bg-white hover:bg-slate-100'}`}>Số APP</button>
-            </div>
             {msg && <span className={`rounded-lg px-3 py-1 text-xs font-medium ${msg.type === 'ok' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>{msg.text}</span>}
             {canEdit && (
               <button onClick={handleSave} disabled={saving || dirty === 0}
@@ -1293,15 +1285,14 @@ function ReconQuickView({ thang, data, rowsMain, rowsRw, canEdit, onSaveRecords,
             <button onClick={tryClose} className="flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold hover:bg-[#E4E3E0]"><X className="h-3.5 w-3.5" /> Đóng</button>
           </div>
         </div>
-        <p className="mb-2 text-[11px] text-slate-500">
-          {src === 'lg' ? (canEdit ? 'Đang xem số NHÀ GIẶT — gõ trực tiếp vào ô để sửa (ô đã sửa nền vàng), rồi bấm "Lưu thay đổi". Dùng ↑ ↓ ← → hoặc Enter để chuyển ô. ' : 'Đang xem số NHÀ GIẶT. ') : 'Đang xem số APP (chỉ xem — muốn sửa số App hãy vào Nhập liệu hoặc bấm vào Trạng thái ở bảng đối soát). '}
-          Ô nền đỏ nhạt = ngày App và Nhà giặt lệch nhau. Cột TIỀN APP / LỆCH TIỀN so tiền theo App với tiền theo {src === 'lg' ? 'số nhà giặt' : 'số App'}.
+        <p className="mb-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
+          <span className="font-semibold">Chú thích (chỉ xem số App):</span>
+          <span className="flex items-center gap-1"><span className="inline-block h-3 w-5 rounded border border-slate-400 bg-yellow-300" /> App sai — đã chỉnh lại</span>
+          <span className="flex items-center gap-1"><span className="inline-block h-3 w-5 rounded border border-slate-400 bg-purple-300" /> Nhà giặt sai — giữ số App</span>
         </p>
         <div className="overflow-x-auto">{renderBlock('main', rowsMain)}</div>
         <h3 className="mb-1 mt-4 text-xs font-bold uppercase text-slate-600">Bảng Rewash (hàng giặt lại — không tính tiền)</h3>
-        {rowsRw.length === 0 || !data.rw?.length
-          ? <p className="text-xs text-slate-500">File nhà giặt không có bảng Rewash.</p>
-          : <div className="overflow-x-auto">{renderBlock('rw', rowsRw)}</div>}
+        <div className="overflow-x-auto">{renderBlock('rw', rowsRw)}</div>
       </div>
     </div>
   );
@@ -1531,7 +1522,7 @@ function ReconTab({ thang, catalog, summary, dailyRows, flags, canEdit, onSaved 
             lgRecord={(data[detail.kind] || []).find((x) => normLinenName(x.TenHang) === detailRow.key) || null}
             thang={thang} flags={flags} canEdit={canEdit}
             onSaved={async () => { await reloadUpload(); await onSaved(); }} onClose={() => setDetail(null)} />}
-          {quick && <ReconQuickView thang={thang} data={data} rowsMain={rowsMain} rowsRw={rowsRw} canEdit={canEdit} onSaveRecords={saveRecs} onClose={() => setQuick(false)} />}
+          {quick && <ReconQuickView thang={thang} data={data} rowsMain={rowsMain} rowsRw={rowsRw} flags={flags} onClose={() => setQuick(false)} />}
         </>
       )}
     </div>
