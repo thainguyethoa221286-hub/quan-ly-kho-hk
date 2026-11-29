@@ -229,4 +229,57 @@ export async function saveLinenFlags(thang, items) {
   }
 }
 
+// ====================================================================
+// SỐ LIỆU FILE NHÀ GIẶT ĐÃ UPLOAD (lưu DB để reload không mất, và sửa được)
+// ====================================================================
+const LG = 'linen_laundry_upload';
+const rowToRec = (r) => ({
+  TenHang: r.ten_hang, NoDK: Number(r.no_dk) || 0, Do: Number(r.tong_do) || 0, Sach: Number(r.tong_sach) || 0,
+  DoDays: r.do_days || {}, SachDays: r.sach_days || {}, hasDays: !!r.has_days,
+  SlTinh: r.sl_tinh === null || r.sl_tinh === undefined ? null : Number(r.sl_tinh),
+  DonGia: r.don_gia === null || r.don_gia === undefined ? null : Number(r.don_gia),
+  ThanhTien: r.thanh_tien === null || r.thanh_tien === undefined ? null : Number(r.thanh_tien),
+});
+const recToRow = (thang, kind, fileName, r) => ({
+  thang, kind, ten_hang: r.TenHang, no_dk: Number(r.NoDK) || 0, tong_do: Number(r.Do) || 0, tong_sach: Number(r.Sach) || 0,
+  do_days: r.DoDays || {}, sach_days: r.SachDays || {}, has_days: !!r.hasDays,
+  sl_tinh: r.SlTinh ?? null, don_gia: r.DonGia ?? null, thanh_tien: r.ThanhTien ?? null, file_name: fileName || null,
+  updated_at: new Date().toISOString(),
+});
+
+/** Trả về { fileName, main: [...], rw: [...] } hoặc null nếu tháng này chưa upload */
+export async function getLaundryUpload(thang) {
+  const { data, error } = await supabase.from(LG).select('*').eq('thang', thang).order('id');
+  if (error) return null; // bảng chưa tạo => coi như chưa có
+  if (!data || data.length === 0) return null;
+  return {
+    fileName: data.find((r) => r.file_name)?.file_name || '',
+    main: data.filter((r) => r.kind === 'main').map(rowToRec),
+    rw: data.filter((r) => r.kind === 'rw').map(rowToRec),
+  };
+}
+
+/** Upload mới: thay toàn bộ số liệu nhà giặt của tháng */
+export async function replaceLaundryUpload(thang, fileName, main, rw) {
+  const del = await supabase.from(LG).delete().eq('thang', thang);
+  wrap(del.error);
+  const rows = [...main.map((r) => recToRow(thang, 'main', fileName, r)), ...rw.map((r) => recToRow(thang, 'rw', fileName, r))];
+  if (rows.length) {
+    const ins = await supabase.from(LG).insert(rows);
+    wrap(ins.error);
+  }
+}
+
+/** Lưu (thêm/sửa) các dòng nhà giặt đã chỉnh */
+export async function saveLaundryRecords(thang, kind, fileName, recs) {
+  if (!recs.length) return;
+  const { error } = await supabase.from(LG).upsert(recs.map((r) => recToRow(thang, kind, fileName, r)), { onConflict: 'thang,kind,ten_hang' });
+  wrap(error);
+}
+
+export async function deleteLaundryUpload(thang) {
+  const { error } = await supabase.from(LG).delete().eq('thang', thang);
+  wrap(error);
+}
+
 export { prevMonthStr };
