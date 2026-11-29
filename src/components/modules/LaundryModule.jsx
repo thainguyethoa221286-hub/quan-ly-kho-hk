@@ -1663,7 +1663,7 @@ export default function LaundryModule() {
           onMonthlyChange={handleMonthlyChange} onMonthlySave={handleMonthlySave}
           onPriceChange={handlePriceChange} onPriceSave={handlePriceSave} />
       ) : tab === 'DAILY' ? (
-        <DailyTab thang={thang} catalog={catalog} dailyRows={daily} summary={summary} flags={flags} canEdit={canEdit} onSaved={reloadDaily} onSavedAll={reloadAll} />
+        <DailyTab thang={thang} catalog={catalog} dailyRows={daily} summary={summary} flags={flags} canEdit={canEdit} onSaved={reloadAll} onSavedAll={reloadAll} />
       ) : (
         <ReconTab thang={thang} catalog={catalog} summary={summary} dailyRows={daily} flags={flags} canEdit={canEdit} onSaved={reloadAll} />
       )}
