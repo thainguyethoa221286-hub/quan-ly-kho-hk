@@ -19,6 +19,7 @@ const TABS = [
   { id: 'SUMMARY', label: 'BÁO CÁO TỔNG HỢP', desc: 'Nợ đầu/cuối kỳ, thành tiền, kết chuyển', Icon: BarChart3 },
   { id: 'DAILY', label: 'NHẬP LIỆU DAILY', desc: 'Nhập số Dơ / Sạch / Rewash từng ngày', Icon: PenLine },
   { id: 'RECON', label: 'ĐỐI SOÁT NHÀ GIẶT', desc: 'So số App với file của nhà giặt', Icon: Scale },
+  { id: 'QUICK', label: 'XEM NHANH', desc: 'Cửa sổ xem cả tháng, mở từ mọi thẻ', Icon: Eye },
 ];
 
 /** Thanh THẺ NHỎ (cấp 2) nằm ngay dưới thẻ lớn: views = các mục để chọn, actions = nút thao tác bên phải */
@@ -161,7 +162,7 @@ function CarryOverModal({ thang, preview, busy, onConfirm, onClose }) {
 // ====================================================================
 // TAB 1 — BÁO CÁO TỔNG HỢP LINEN
 // ====================================================================
-function SummaryTab({ thang, summary, dailyRows, canEdit, onMonthlyChange, onMonthlySave, onPriceChange, onPriceSave, savingKey }) {
+function SummaryTab({ thang, summary, dailyRows, flags, onSavedAll, onPickDay, canEdit, onMonthlyChange, onMonthlySave, onPriceChange, onPriceSave, savingKey }) {
   const totals = useMemo(() => {
     const sum = (f) => summary.reduce((a, r) => a + (Number(r[f]) || 0), 0);
     const tien = sum('ThanhTien');
@@ -544,8 +545,8 @@ function QuickView({ thang, items, dailyRows, flags = {}, canEdit, onPickDay, on
 // ====================================================================
 // TAB 2 — NHẬP LIỆU DAILY LAUNDRY
 // ====================================================================
-function DailyTab({ thang, catalog, dailyRows, summary, flags, canEdit, onSaved, onSavedAll }) {
-  const [ngay, setNgay] = useState(() => defaultDay(thang));
+function DailyTab({ thang, catalog, dailyRows, summary, flags, canEdit, onSaved, onSavedAll, initialDay }) {
+  const [ngay, setNgay] = useState(() => (initialDay && initialDay.startsWith(thang) ? initialDay : defaultDay(thang)));
   const [vals, setVals] = useState({});
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -620,10 +621,7 @@ function DailyTab({ thang, catalog, dailyRows, summary, flags, canEdit, onSaved,
 
   return (
     <div onKeyDown={gridKeyNav}>
-      <SubBar views={[
-        { id: 'DAY', label: 'Nhập theo ngày', active: !showView, onClick: () => setShowView(false) },
-        { id: 'QUICK', label: 'Xem nhanh cả tháng', icon: <Eye className="h-3.5 w-3.5" />, active: showView, onClick: () => setShowView(true), title: 'Bảng cả tháng, sửa trực tiếp nhiều ngày' },
-      ]} />
+      <SubBar views={[{ id: 'DAY', label: 'Nhập theo ngày', active: true }]} />
       {/* ---------- THANH CÔNG CỤ: chọn ngày + xem nhanh + lưu (gom trong 1 card) ---------- */}
       <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
@@ -739,10 +737,6 @@ function DailyTab({ thang, catalog, dailyRows, summary, flags, canEdit, onSaved,
         </table>
       </div>
       <div className="mt-3">{rwSaveBar}</div>
-      {showView && (
-        <QuickView thang={thang} items={summary.filter((r) => !isHiddenRow(r))} dailyRows={dailyRows} flags={flags} canEdit={canEdit}
-          onPickDay={(d) => { setNgay(d); setShowView(false); }} onSaved={onSavedAll} onClose={() => setShowView(false)} />
-      )}
     </div>
   );
 }
@@ -1079,86 +1073,69 @@ function DayDetailModal({ row, kind, lgRecord, fileName, thang, flags = {}, canE
 // ====================================================================
 // XEM NHANH ĐỐI SOÁT (giống Xem nhanh ở Nhập liệu daily + có giá tiền như file báo cáo)
 // ====================================================================
-function ReconQuickView({ thang, data, rowsMain, rowsRw, flags = {}, onClose }) {
+function ReconQuickView({ thang, rowsMain, rowsRw, flags = {}, canEdit = false, onSaved, onClose, inline = false }) {
   const [y, m] = thang.split('-').map(Number);
   const dim = daysInMonth(thang);
   const days = Array.from({ length: dim }, (_, i) => i + 1);
   const weekday = (d) => ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][new Date(y, m - 1, d).getDay()];
-  const src = 'app'; // chỉ xem số App
-  const canEdit = false;
-  const onSaveRecords = async () => {};
   const [edits, setEdits] = useState({}); // key: `${kind}|${ten}|${d}|${A/B}` hoặc `${kind}|${ten}|nodk|sl|gia`
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState(null);
   const dirty = Object.keys(edits).length;
   const num = (v) => Number(v) || 0;
-  const editable = canEdit && src === 'lg';
+  const editable = canEdit;
 
-  const baseDay = (row, d, f) => { const x = row.days[d - 1]; return src === 'lg' ? (f === 'A' ? x.lgDo : x.lgSach) : (f === 'A' ? x.appDo : x.appSach); };
-  const dayVal = (row, d, f) => { const k = `${row.kind}|${row.ten}|${d}|${f}`; return src === 'lg' && k in edits ? edits[k] : baseDay(row, d, f); };
+  // Số App của từng ô (chỉ số App, đã gồm các chỉnh sửa chưa lưu)
+  const baseDay = (row, d, f) => { const x = row.days[d - 1]; return f === 'A' ? x.appDo : x.appSach; };
+  const dayVal = (row, d, f) => { const k = `${row.kind}|${row.ten}|${d}|${f}`; return k in edits ? edits[k] : baseDay(row, d, f); };
   const setDay = (row, d, f, v) => setEdits((p) => {
     const k = `${row.kind}|${row.ten}|${d}|${f}`;
     const n = { ...p };
-    if (num(v) === num(row.days[d - 1][f === 'A' ? 'lgDo' : 'lgSach']) && v !== '') delete n[k]; else n[k] = v;
+    if (v !== '' && num(v) === baseDay(row, d, f)) delete n[k]; else n[k] = v;
     return n;
   });
   const sideVal = (row, field, base) => { const k = `${row.kind}|${row.ten}|${field}`; return k in edits ? edits[k] : base; };
   const setSide = (row, field, v) => setEdits((p) => ({ ...p, [`${row.kind}|${row.ten}|${field}`]: v }));
 
   const calc = (row) => {
-    let tA; let tB;
-    if (src === 'lg') {
-      tA = row.lgDo; tB = row.lgSach;
-      days.forEach((d) => {
-        const ka = `${row.kind}|${row.ten}|${d}|A`; const kb = `${row.kind}|${row.ten}|${d}|B`;
-        if (ka in edits) tA += num(edits[ka]) - row.days[d - 1].lgDo;
-        if (kb in edits) tB += num(edits[kb]) - row.days[d - 1].lgSach;
-      });
-    } else { tA = row.appDo; tB = row.appSach; }
-    const noDK = src === 'lg' ? num(sideVal(row, 'nodk', row.lgNoDK)) : num(row.appNoDK);
-    const fac = linenFactor(row.ten);
-    const appGia = row.appS ? num(row.appS.DonGia) : 0;
-    let sl; let gia;
-    if (src === 'lg') {
-      const slBase = row.lgSl !== null && row.lgSl !== undefined ? row.lgSl + (tB - row.lgSach) * fac : tB * fac;
-      sl = num(sideVal(row, 'sl', slBase));
-      gia = num(sideVal(row, 'gia', row.lgGia ?? appGia));
-    } else { sl = row.appS ? num(row.appS.SlTinhTien) : 0; gia = appGia; }
-    // tiền của App để so sánh
-    const appTien = row.appS ? num(row.appS.ThanhTien) : 0;
-    return { tA, tB, noDK, no: noDK + tA - tB, sl, gia, tien: sl * gia, appTien };
+    let tA = row.appDo; let tB = row.appSach;
+    days.forEach((d) => {
+      const ka = `${row.kind}|${row.ten}|${d}|A`; const kb = `${row.kind}|${row.ten}|${d}|B`;
+      if (ka in edits) tA += num(edits[ka]) - row.days[d - 1].appDo;
+      if (kb in edits) tB += num(edits[kb]) - row.days[d - 1].appSach;
+    });
+    const noDK = num(sideVal(row, 'nodk', row.appNoDK));
+    const gia = row.appS ? num(row.appS.DonGia) : 0;
+    // SL tính tiền: nếu có nhập tay đè ở Báo cáo tổng hợp thì giữ, ngược lại = Σ Sạch × hệ số
+    const sl = row.appS ? (row.appS.SlOverride !== null && row.appS.SlOverride !== undefined ? num(row.appS.SlTinhTien) : tB * linenFactor(row.ten)) : 0;
+    return { tA, tB, noDK, no: noDK + tA - tB, sl, gia, tien: sl * gia, appTien: sl * gia };
   };
 
   const handleSave = async () => {
     setSaving(true);
     setMsg(null);
     try {
-      for (const kind of ['main', 'rw']) {
-        const rows = kind === 'main' ? rowsMain : rowsRw;
-        const recs = [];
-        rows.forEach((row) => {
-          const prefix = `${kind}|${row.ten}|`;
-          const mine = Object.entries(edits).filter(([k]) => k.startsWith(prefix));
-          if (!mine.length) return;
-          const dayEdits = {};
-          const side = {};
-          mine.forEach(([k, v]) => {
-            const parts = k.slice(prefix.length);
-            if (parts === 'nodk' || parts === 'sl' || parts === 'gia') side[parts] = v;
-            else { const [d, f] = parts.split('|'); (dayEdits[d] ||= {})[f] = v; }
-          });
-          const rec0 = (data[kind] || []).find((r) => normLinenName(r.TenHang) === row.key) || emptyRec(row.ten);
-          let rec = applyLgEdits(rec0, row.ten, dayEdits, KINDS[kind].billing);
-          if ('nodk' in side) rec.NoDK = num(side.nodk);
-          if ('sl' in side) rec.SlTinh = side.sl === '' ? null : num(side.sl);
-          if ('gia' in side) rec.DonGia = side.gia === '' ? null : num(side.gia);
-          rec = { ...rec, ThanhTien: rec.SlTinh !== null && rec.SlTinh !== undefined && rec.DonGia !== null && rec.DonGia !== undefined ? rec.SlTinh * rec.DonGia : rec.ThanhTien };
-          recs.push(rec);
-        });
-        if (recs.length) await onSaveRecords(kind, recs);
+      const perDay = {}; // ngày -> tên -> { Do, Sach, RW, RWSach }
+      const monthly = {}; // tên -> { NoDK?, RWNoDK? }
+      const mainByTen = {};
+      rowsMain.forEach((r) => { mainByTen[r.ten] = r; });
+      Object.entries(edits).forEach(([k, v]) => {
+        const [kind, ten, d, f] = k.split('|');
+        const mr = mainByTen[ten];
+        if (d === 'nodk') { (monthly[ten] ||= {})[kind === 'main' ? 'NoDK' : 'RWNoDK'] = v; return; }
+        if (!mr) return;
+        const x = mr.days[Number(d) - 1];
+        const rec = ((perDay[d] ||= {})[ten] ||= { TenHang: ten, Do: x.appDo, Sach: x.appSach, RW: x.oDo, RWSach: x.oSach });
+        if (kind === 'main') rec[f === 'A' ? 'Do' : 'Sach'] = v; else rec[f === 'A' ? 'RW' : 'RWSach'] = v;
+      });
+      // RW: hàng rewash lấy số hiện tại từ dòng rw (nếu rw sửa mà main chưa có dữ liệu ngày thì x.oDo/oSach của main chính là RW hiện tại)
+      for (const [d, tens] of Object.entries(perDay)) {
+        await saveLinenDay(thang, `${thang}-${pad2(Number(d))}`, Object.values(tens));
       }
+      for (const [ten, f] of Object.entries(monthly)) await saveLinenMonthly(thang, ten, f);
+      if (onSaved) await onSaved();
       setEdits({});
-      setMsg({ type: 'ok', text: 'Đã lưu số liệu nhà giặt.' });
+      setMsg({ type: 'ok', text: `Đã lưu ${dirty} ô thay đổi.` });
     } catch (err) {
       setMsg({ type: 'err', text: 'Lỗi khi lưu: ' + err.message });
     } finally {
@@ -1212,8 +1189,8 @@ function ReconQuickView({ thang, data, rowsMain, rowsRw, flags = {}, onClose }) 
               const val = dayVal(row, d, f);
               const x = row.days[d - 1];
               const fl = flags[flagKey(row.ten, d, f === 'A' ? K.flA : K.flB)];
-              const bg = fl ? FLAG_BG[fl] : tone;
-              if (!editable || !row.hasDays) return <td key={d} className={`${base} ${bg} ${extra}`}>{cell(num(val))}</td>;
+              const bg = k in edits ? 'bg-yellow-200' : fl ? FLAG_BG[fl] : tone;
+              if (!editable) return <td key={d} className={`${base} ${bg} ${extra}`}>{cell(num(val))}</td>;
               return (
                 <td key={d} className={`border border-[#141414]/30 p-0 ${bg}`}>
                   <DecimalInput data-g={g} data-r={rr} data-c={d} value={val} onChange={(e) => setDay(row, d, f, e.target.value)} className={`w-[34px] ${inCls} ${extra}`} />
@@ -1226,7 +1203,7 @@ function ReconQuickView({ thang, data, rowsMain, rowsRw, flags = {}, onClose }) 
                   <td rowSpan={2} className={`${stickyName} ${diffRow ? 'text-red-700' : ''}`} title={row.note}>{row.ten}</td>
                   <td className="border border-[#141414]/30 bg-red-50 px-1 text-center text-[10px] font-bold text-red-700">DƠ</td>
                   <td rowSpan={2} className={`border border-[#141414]/30 p-0 ${`${kind}|${row.ten}|nodk` in edits ? 'bg-yellow-200' : 'bg-yellow-50'}`}>
-                    {editable ? <DecimalInput allowNegative hideZero={false} data-g={g} data-r={ii * 2} data-c={0} value={sideVal(row, 'nodk', row.lgNoDK)} onChange={(e) => setSide(row, 'nodk', e.target.value)} className={`w-[44px] font-semibold ${inCls}`} />
+                    {editable ? <DecimalInput allowNegative hideZero={false} data-g={g} data-r={ii * 2} data-c={0} value={sideVal(row, 'nodk', row.appNoDK)} onChange={(e) => setSide(row, 'nodk', e.target.value)} className={`w-[44px] font-semibold ${inCls}`} />
                       : <span className="block px-1.5 text-right text-[11px] font-semibold">{fmtNumber(c.noDK)}</span>}
                   </td>
                   {days.map(dayCell(ii * 2, 'A', 'bg-red-50/40', 'font-medium text-red-600'))}
@@ -1234,10 +1211,10 @@ function ReconQuickView({ thang, data, rowsMain, rowsRw, flags = {}, onClose }) 
                   <td rowSpan={2} className={`${base} bg-yellow-100 font-bold ${c.no < 0 ? 'text-red-600' : ''}`}>{fmtNumber(c.no)}</td>
                   {showMoney && <>
                     <td rowSpan={2} className={`border border-[#141414]/30 p-0 ${`${kind}|${row.ten}|sl` in edits ? 'bg-yellow-200' : ''}`}>
-                      {editable ? <DecimalInput hideZero={false} value={c.sl} onChange={(e) => setSide(row, 'sl', e.target.value)} className={`w-[64px] ${inCls}`} /> : <span className="block px-1.5 text-right text-[11px]">{fmtNumber(c.sl)}</span>}
+                      <span className="block px-1.5 text-right text-[11px]">{fmtNumber(c.sl)}</span>
                     </td>
                     <td rowSpan={2} className={`border border-[#141414]/30 p-0 ${`${kind}|${row.ten}|gia` in edits ? 'bg-yellow-200' : ''}`}>
-                      {editable ? <DecimalInput hideZero={false} value={c.gia} onChange={(e) => setSide(row, 'gia', e.target.value)} className={`w-[64px] ${inCls}`} /> : <span className="block px-1.5 text-right text-[11px]">{fmtNumber(c.gia)}</span>}
+                      <span className="block px-1.5 text-right text-[11px]">{fmtNumber(c.gia)}</span>
                     </td>
                     <td rowSpan={2} className={`${base} font-semibold`}>{fmtNumber(c.tien)}</td>
                   </>}
@@ -1272,10 +1249,10 @@ function ReconQuickView({ thang, data, rowsMain, rowsRw, flags = {}, onClose }) 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2" onClick={tryClose}>
-      <div className="max-h-[94vh] w-full max-w-[98vw] overflow-auto rounded border border-[#141414] bg-white p-3 shadow-2xl" onClick={(e) => e.stopPropagation()} onKeyDown={gridKeyNav}>
+    <div className={inline ? '' : 'fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2'} onClick={inline ? undefined : tryClose}>
+      <div className={inline ? 'max-h-[calc(100vh-230px)] overflow-auto rounded border border-[#141414] bg-white p-3' : 'max-h-[94vh] w-full max-w-[98vw] overflow-auto rounded border border-[#141414] bg-white p-3 shadow-2xl'} onClick={(e) => e.stopPropagation()} onKeyDown={gridKeyNav}>
         <div className="sticky left-0 mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-bold">XEM NHANH SỐ APP SAU ĐỐI SOÁT THÁNG {pad2(m)}/{y}</h2>
+          <h2 className="text-sm font-bold">XEM NHANH CẢ THÁNG — SỐ APP SAU ĐỐI SOÁT THÁNG {pad2(m)}/{y}</h2>
           <div className="flex flex-wrap items-center gap-2">
             {msg && <span className={`rounded-lg px-3 py-1 text-xs font-medium ${msg.type === 'ok' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>{msg.text}</span>}
             {canEdit && (
@@ -1284,20 +1261,30 @@ function ReconQuickView({ thang, data, rowsMain, rowsRw, flags = {}, onClose }) 
                 {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Lưu thay đổi{dirty > 0 ? ` (${dirty} ô)` : ''}
               </button>
             )}
-            <button onClick={tryClose} className="flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold hover:bg-[#E4E3E0]"><X className="h-3.5 w-3.5" /> Đóng</button>
+            {!inline && <button onClick={tryClose} className="flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold hover:bg-[#E4E3E0]"><X className="h-3.5 w-3.5" /> Đóng</button>}
           </div>
         </div>
         <p className="mb-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
-          <span className="font-semibold">Chú thích (chỉ xem số App):</span>
+          <span className="font-semibold">Chú thích (số App):</span>
           <span className="flex items-center gap-1"><span className="inline-block h-3 w-5 rounded border border-slate-400 bg-yellow-300" /> App sai — đã chỉnh lại</span>
           <span className="flex items-center gap-1"><span className="inline-block h-3 w-5 rounded border border-slate-400 bg-purple-300" /> Nhà giặt sai — giữ số App</span>
+          {canEdit && <span className="flex items-center gap-1"><span className="inline-block h-3 w-5 rounded border border-slate-400 bg-yellow-200" /> Ô vừa gõ, chưa lưu</span>}
         </p>
+        {canEdit && <p className="mb-2 text-[11px] text-slate-500">Gõ trực tiếp vào ô để sửa số App (cả Nợ ĐK), dùng ↑ ↓ ← → hoặc Enter để chuyển ô, rồi bấm "Lưu thay đổi". SL tính tiền và đơn giá chỉnh ở thẻ Báo cáo tổng hợp.</p>}
         <div className="overflow-x-auto">{renderBlock('main', rowsMain)}</div>
         <h3 className="mb-1 mt-4 text-xs font-bold uppercase text-slate-600">Bảng Rewash (hàng giặt lại — không tính tiền)</h3>
         <div className="overflow-x-auto">{renderBlock('rw', rowsRw)}</div>
       </div>
     </div>
   );
+}
+
+function QuickModal({ thang, summary, dailyRows, flags, canEdit, onSaved, onClose }) {
+  const dim = daysInMonth(thang);
+  const items = useMemo(() => summary.filter((r) => !isHiddenRow(r)), [summary]);
+  const rowsMain = useMemo(() => reconcile('main', items, [], dailyRows, dim), [items, dailyRows, dim]);
+  const rowsRw = useMemo(() => reconcile('rw', items, [], dailyRows, dim), [items, dailyRows, dim]);
+  return <ReconQuickView thang={thang} rowsMain={rowsMain} rowsRw={rowsRw} flags={flags} canEdit={canEdit} onSaved={onSaved} onClose={onClose} />;
 }
 
 function ReconTab({ thang, catalog, summary, dailyRows, flags, canEdit, onSaved }) {
@@ -1309,7 +1296,6 @@ function ReconTab({ thang, catalog, summary, dailyRows, flags, canEdit, onSaved 
   const [onlyDiff, setOnlyDiff] = useState(false);
   const [kind, setKind] = useState('main');
   const [detail, setDetail] = useState(null); // { kind, ten }
-  const [quick, setQuick] = useState(false);
   const dim = daysInMonth(thang);
 
   const reloadUpload = useCallback(async () => {
@@ -1427,7 +1413,6 @@ function ReconTab({ thang, catalog, summary, dailyRows, flags, canEdit, onSaved 
         views={[
           { id: 'main', label: 'Bảng chính', active: kind === 'main', disabled: !data, onClick: () => setKind('main'), badge: data ? (diffMain > 0 ? { text: `lệch ${diffMain}`, tone: 'red' } : { text: 'khớp', tone: 'green' }) : null },
           { id: 'rw', label: 'Rewash', active: kind === 'rw', disabled: !data || !hasRw, onClick: () => setKind('rw'), title: data && !hasRw ? 'File nhà giặt không có bảng Rewash' : '', badge: data && hasRw ? (diffRw > 0 ? { text: `lệch ${diffRw}`, tone: 'red' } : { text: 'khớp', tone: 'green' }) : null },
-          { id: 'quick', label: 'Xem nhanh (có giá tiền)', icon: <Eye className="h-3.5 w-3.5" />, active: quick, disabled: !data, onClick: () => setQuick(true) },
         ]}
         actions={<>
           {data && (
@@ -1524,7 +1509,6 @@ function ReconTab({ thang, catalog, summary, dailyRows, flags, canEdit, onSaved 
             lgRecord={(data[detail.kind] || []).find((x) => normLinenName(x.TenHang) === detailRow.key) || null}
             thang={thang} flags={flags} canEdit={canEdit}
             onSaved={async () => { await reloadUpload(); await onSaved(); }} onClose={() => setDetail(null)} />}
-          {quick && <ReconQuickView thang={thang} data={data} rowsMain={rowsMain} rowsRw={rowsRw} flags={flags} onClose={() => setQuick(false)} />}
         </>
       )}
     </div>
@@ -1539,6 +1523,8 @@ export default function LaundryModule() {
   const thang = selectedMonth;
 
   const [tab, setTab] = useState('SUMMARY');
+  const [pickedDay, setPickedDay] = useState(null);
+  const [quickOpen, setQuickOpen] = useState(false); // Xem nhanh: cửa sổ nổi, mở được từ mọi thẻ
   const [catalog, setCatalog] = useState([]);
   const [monthly, setMonthly] = useState([]);
   const [daily, setDaily] = useState([]);
@@ -1633,22 +1619,25 @@ export default function LaundryModule() {
         </button>
       </div>
 
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3 print:hidden">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 print:hidden">
         {TABS.map((t) => {
-          const on = tab === t.id;
+          const isQuick = t.id === 'QUICK';
+          const on = isQuick ? quickOpen : tab === t.id;
           return (
-            <button key={t.id} onClick={() => setTab(t.id)}
+            <button key={t.id} onClick={() => { if (isQuick) { setQuickOpen(true); return; } if (t.id !== 'DAILY') setPickedDay(null); setTab(t.id); }}
               className={`relative flex items-center gap-3 rounded-xl border-2 px-4 py-3 text-left shadow-sm transition-all ${on ? 'border-[#141414] bg-[#141414] text-white shadow-md' : 'border-slate-300 bg-white text-[#141414] hover:border-[#141414] hover:shadow'}`}>
               <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${on ? 'bg-white/15' : 'bg-slate-100'}`}><t.Icon className="h-5 w-5" /></span>
               <span className="min-w-0">
                 <span className="block text-sm font-bold">{t.label}</span>
                 <span className={`block truncate text-[11px] ${on ? 'text-white/70' : 'text-slate-500'}`}>{t.desc}</span>
               </span>
-              {on && <span className="absolute -bottom-[9px] left-1/2 h-4 w-4 -translate-x-1/2 rotate-45 border-b-2 border-r-2 border-[#141414] bg-[#141414]" />}
+              {on && !isQuick && <span className="absolute -bottom-[9px] left-1/2 h-4 w-4 -translate-x-1/2 rotate-45 border-b-2 border-r-2 border-[#141414] bg-[#141414]" />}
             </button>
           );
         })}
       </div>
+
+      {quickOpen && <QuickModal thang={thang} summary={summary} dailyRows={daily} flags={flags} canEdit={canEdit} onSaved={reloadAll} onClose={() => setQuickOpen(false)} />}
 
       {error && (
         <div className="mb-3 flex items-center justify-between rounded border border-red-500 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -1659,11 +1648,11 @@ export default function LaundryModule() {
       {loading ? (
         <div className="py-12 text-center text-slate-400"><Loader2 className="mx-auto h-6 w-6 animate-spin" /> Đang tải...</div>
       ) : tab === 'SUMMARY' ? (
-        <SummaryTab thang={thang} summary={summary} dailyRows={daily} canEdit={canEdit} savingKey={savingKey}
+        <SummaryTab thang={thang} summary={summary} dailyRows={daily} flags={flags} onSavedAll={reloadAll} onPickDay={(d) => { setPickedDay(d); setTab('DAILY'); }} canEdit={canEdit} savingKey={savingKey}
           onMonthlyChange={handleMonthlyChange} onMonthlySave={handleMonthlySave}
           onPriceChange={handlePriceChange} onPriceSave={handlePriceSave} />
       ) : tab === 'DAILY' ? (
-        <DailyTab thang={thang} catalog={catalog} dailyRows={daily} summary={summary} flags={flags} canEdit={canEdit} onSaved={reloadAll} onSavedAll={reloadAll} />
+        <DailyTab thang={thang} catalog={catalog} dailyRows={daily} summary={summary} flags={flags} canEdit={canEdit} onSaved={reloadAll} onSavedAll={reloadAll} initialDay={pickedDay} />
       ) : (
         <ReconTab thang={thang} catalog={catalog} summary={summary} dailyRows={daily} flags={flags} canEdit={canEdit} onSaved={reloadAll} />
       )}
