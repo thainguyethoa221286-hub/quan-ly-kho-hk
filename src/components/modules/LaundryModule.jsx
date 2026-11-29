@@ -991,7 +991,7 @@ function DayDetailModal({ row, kind, lgRecord, fileName, thang, flags = {}, canE
 
         <p className="mb-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
           <span className="font-semibold">Chú thích:</span>
-          <span className="flex items-center gap-1"><span className="inline-block h-3 w-5 rounded border border-slate-400 bg-yellow-200" /> Ô đang lệch (App ≠ Nhà giặt): ô App, ô Nhà giặt và ô Lệch cùng tô vàng</span>
+          <span className="flex items-center gap-1"><span className="inline-block h-3 w-5 rounded border border-slate-400 bg-orange-300" /> Ô đang lệch (App ≠ Nhà giặt): ô App, ô Nhà giặt và ô Lệch cùng tô cam</span>
           <span className="flex items-center gap-1"><span className="inline-block h-3 w-5 rounded border border-slate-400 bg-yellow-300" /> App sai (đã sửa)</span>
           <span className="flex items-center gap-1"><span className="inline-block h-3 w-5 rounded border border-slate-400 bg-purple-300" /> Nhà giặt sai (đã sửa)</span>
         </p>
@@ -1003,6 +1003,7 @@ function DayDetailModal({ row, kind, lgRecord, fileName, thang, flags = {}, canE
               <thead className="sticky top-0 z-10 text-[11px] font-bold uppercase text-white">
                 <tr>
                   <th className="border border-white/20 bg-slate-700 px-2 py-1.5 text-left">Ngày</th>
+                  <th className="border border-white/20 bg-slate-700 px-2 py-1.5 text-left">Mặt hàng</th>
                   <th className="border border-white/20 bg-red-700 px-2 py-1.5 text-right">{K.nameA} App</th>
                   <th className="border border-white/20 bg-red-700 px-2 py-1.5 text-right">Nhà giặt</th>
                   <th className="border border-white/20 bg-red-700 px-2 py-1.5 text-right">Lệch</th>
@@ -1023,11 +1024,12 @@ function DayDetailModal({ row, kind, lgRecord, fileName, thang, flags = {}, canE
                   const hasFlag = x.flDo || x.flSach;
                   const bgDo = cellBg(ea, el, 'A', x.flDo, x);
                   const bgSach = cellBg(ea, el, 'B', x.flSach, x);
-                  const dfA = x.curDDo !== 0 ? 'bg-yellow-200' : ''; // ô đang lệch -> tô vàng
-                  const dfB = x.curDSach !== 0 ? 'bg-yellow-200' : '';
+                  const dfA = x.curDDo !== 0 ? 'bg-orange-300' : ''; // ô đang lệch -> tô vàng
+                  const dfB = x.curDSach !== 0 ? 'bg-orange-300' : '';
                   return (
                     <tr key={x.d} className={changedApp ? 'bg-yellow-50' : changedLg || (!ok && flLg) ? 'bg-purple-50' : 'bg-white'}>
                       <td className={`${td} whitespace-nowrap font-semibold`}>{pad2(x.d)}/{pad2(m)} <span className="font-normal text-slate-400">{weekday(x.d)}</span></td>
+                      <td className={`${td} whitespace-nowrap font-semibold`}>{row.ten}</td>
                       <td className={`${td} p-0 ${ea && 'A' in ea ? 'bg-yellow-300' : dfA}`}>
                         {canEdit ? <DecimalInput hideZero={false} data-g="dd" data-r={idx} data-c={0} value={x.curDo} onChange={(e) => setApp(x.d, 'A', e.target.value)} className={inCls} />
                           : <span className="block px-2 text-right">{fmtNumber(x.curDo)}</span>}
