@@ -24,18 +24,22 @@ const n = (v) => {
   return Number.isFinite(x) ? x : NaN;
 };
 
-function parseDetailedSheet(rows) {
-  // tìm cột TỔNG CỘNG và dòng tiêu đề "MẶT HÀNG"
+/** Đọc 1 khối bảng (bảng chính hoặc bảng Rewash) bắt đầu từ dòng tiêu đề "MẶT HÀNG" */
+function parseBlock(rows, headerRow, endRow) {
+  // cột TỔNG CỘNG + cột giá nằm ở dòng tiêu đề "MẶT HÀNG" hoặc 1-2 dòng phía trên nó
   let colTotal = -1;
-  let headerRow = -1;
-  for (let r = 0; r < Math.min(rows.length, 30); r++) {
+  let colSl = -1;
+  let colGia = -1;
+  let colTien = -1;
+  for (let r = Math.max(0, headerRow - 3); r <= Math.min(rows.length - 1, headerRow + 1); r++) {
     (rows[r] || []).forEach((cell, c) => {
       const k = normLinenName(cell);
       if (k === 'tongcong' && colTotal < 0) colTotal = c;
+      if (k === 'tonggiat' && colSl < 0) colSl = c;
+      if (k === 'dongia' && colGia < 0) colGia = c;
+      if (k === 'thanhtien' && colTien < 0) colTien = c;
     });
-    if (normLinenName((rows[r] || [])[0]) === 'mathang' && headerRow < 0) headerRow = r;
   }
-  if (headerRow < 0) return null;
 
   // Cột nào là ngày nào: đọc dòng tiêu đề "MẶT HÀNG" (ô chứa số 1..31 hoặc ngày dạng 1900-01-N).
   // Cột đầu có thể là "ngày cuối tháng trước" (VD 30) -> cột sau cùng ngày đè lên nên không lẫn.
@@ -49,8 +53,16 @@ function parseDetailedSheet(rows) {
     if (Number.isInteger(v) && v >= 1 && v <= 31) dayCols[v] = c;
   }
 
+  const first = (a, b, c) => {
+    if (c < 0) return null;
+    const x = n(a[c]);
+    if (Number.isFinite(x)) return x;
+    const y = n(b[c]);
+    return Number.isFinite(y) ? y : null;
+  };
+
   const out = [];
-  for (let r = headerRow + 1; r < rows.length - 1; r++) {
+  for (let r = headerRow + 1; r < Math.min(rows.length - 1, endRow); r++) {
     const row = rows[r] || [];
     const typ = normLinenName(row[1]);
     const name = String(row[0] ?? '').trim();
@@ -82,10 +94,25 @@ function parseDetailedSheet(rows) {
       if (Number.isFinite(a) && a !== 0) DoDays[d] = a;
       if (Number.isFinite(b) && b !== 0) SachDays[d] = b;
     });
-    out.push({ TenHang: name, Do: tDo, Sach: tSach, NoDK: Number.isFinite(noDK) ? noDK : 0, DoDays, SachDays, hasDays: Object.keys(dayCols).length > 0 });
+    out.push({
+      TenHang: name, Do: tDo, Sach: tSach, NoDK: Number.isFinite(noDK) ? noDK : 0, DoDays, SachDays, hasDays: Object.keys(dayCols).length > 0,
+      SlTinh: first(row, next, colSl), DonGia: first(row, next, colGia), ThanhTien: first(row, next, colTien),
+    });
     r += 1;
   }
   return out;
+}
+
+/** Trả về { main, rw }: khối "MẶT HÀNG" đầu tiên = bảng chính, khối thứ hai = bảng Rewash */
+function parseDetailedSheet(rows) {
+  const headers = [];
+  for (let r = 0; r < rows.length; r++) {
+    if (normLinenName((rows[r] || [])[0]) === 'mathang') headers.push(r);
+  }
+  if (headers.length === 0) return null;
+  const main = parseBlock(rows, headers[0], headers[1] !== undefined ? headers[1] - 2 : rows.length);
+  const rw = headers[1] !== undefined ? parseBlock(rows, headers[1], rows.length) : [];
+  return { main, rw };
 }
 
 function parseFlatSheet(rows) {
@@ -115,10 +142,12 @@ async function parseExcel(file) {
   const wb = XLSX.read(buf, { type: 'array' });
   for (const sheetName of wb.SheetNames) {
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, raw: true, defval: null });
-    const res = parseDetailedSheet(rows) || parseFlatSheet(rows);
-    if (res && res.length > 0) return res;
+    const det = parseDetailedSheet(rows);
+    if (det && det.main.length > 0) return det;
+    const flat = parseFlatSheet(rows);
+    if (flat && flat.length > 0) return { main: flat, rw: [] };
   }
-  return [];
+  return { main: [], rw: [] };
 }
 
 async function parsePdf(file, catalogNames) {
@@ -152,6 +181,7 @@ async function parsePdf(file, catalogNames) {
 /** Đọc file nhà giặt — catalogNames chỉ dùng cho PDF */
 export async function parseLaundryFile(file, catalogNames = []) {
   const name = (file.name || '').toLowerCase();
-  if (name.endsWith('.pdf')) return { records: await parsePdf(file, catalogNames), experimental: true };
-  return { records: await parseExcel(file), experimental: false };
+  if (name.endsWith('.pdf')) return { records: await parsePdf(file, catalogNames), rwRecords: [], experimental: true };
+  const { main, rw } = await parseExcel(file);
+  return { records: main, rwRecords: rw, experimental: false };
 }
