@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Shirt, Eye, Download, Loader2, X, Save, FileUp, CheckCircle2, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Shirt, Eye, Download, Loader2, X, Save, FileUp, CheckCircle2, AlertTriangle, RefreshCw, BarChart3, PenLine, Scale } from 'lucide-react';
 import * as XLSX from 'xlsx-js-style';
 import { useStore } from '../../context/StoreContext';
 import DecimalInput from '../common/DecimalInput';
@@ -16,10 +16,29 @@ import { downloadLinenStatement } from '../../services/linenStatementExport';
 
 const fmtNumber = (v) => (Number(v) || 0).toLocaleString('vi-VN');
 const TABS = [
-  { id: 'SUMMARY', label: 'BÁO CÁO TỔNG HỢP LINEN' },
-  { id: 'DAILY', label: 'NHẬP LIỆU DAILY LAUNDRY' },
-  { id: 'RECON', label: 'ĐỐI SOÁT VỚI NHÀ GIẶT' },
+  { id: 'SUMMARY', label: 'BÁO CÁO TỔNG HỢP', desc: 'Nợ đầu/cuối kỳ, thành tiền, kết chuyển', Icon: BarChart3 },
+  { id: 'DAILY', label: 'NHẬP LIỆU DAILY', desc: 'Nhập số Dơ / Sạch / Rewash từng ngày', Icon: PenLine },
+  { id: 'RECON', label: 'ĐỐI SOÁT NHÀ GIẶT', desc: 'So số App với file của nhà giặt', Icon: Scale },
 ];
+
+/** Thanh THẺ NHỎ (cấp 2) nằm ngay dưới thẻ lớn: views = các mục để chọn, actions = nút thao tác bên phải */
+function SubBar({ views, actions }) {
+  const badgeCls = { red: 'bg-red-100 text-red-700', green: 'bg-emerald-100 text-emerald-700' };
+  return (
+    <div className="mb-4 flex flex-wrap items-end justify-between gap-x-3 gap-y-2 border-b-2 border-slate-200 print:hidden">
+      <div className="flex flex-wrap gap-1">
+        {views.map((v) => (
+          <button key={v.id} disabled={v.disabled} onClick={v.onClick} title={v.title}
+            className={`-mb-[2px] flex items-center gap-1.5 rounded-t-lg border-b-[3px] px-4 py-2 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${v.active ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-transparent text-slate-500 hover:bg-slate-100 hover:text-[#141414]'}`}>
+            {v.icon}{v.label}
+            {v.badge && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${badgeCls[v.badge.tone] || 'bg-slate-100 text-slate-600'}`}>{v.badge.text}</span>}
+          </button>
+        ))}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2 pb-1.5">{actions}</div>}
+    </div>
+  );
+}
 
 // Các loại linen khách sạn không dùng: chỉ ẨN khỏi màn hình nhập liệu/báo cáo để khỏi nhầm
 // (không xoá khỏi danh mục; file Excel xuất ra vẫn đầy đủ như mẫu).
@@ -206,22 +225,22 @@ function SummaryTab({ thang, summary, dailyRows, canEdit, onMonthlyChange, onMon
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <p className="text-xs text-slate-500">
+      <SubBar
+        views={[{ id: 'T', label: 'Bảng tổng hợp tháng', active: true }]}
+        actions={<>
+          {canEdit && (
+            <button onClick={openCarry} disabled={carryBusy}
+              className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow hover:bg-emerald-700 disabled:opacity-50">
+              {carryBusy && !carry ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Kết chuyển sang tháng sau
+            </button>
+          )}
+          <button onClick={handleExport} disabled={exporting} className="flex items-center gap-1 rounded bg-[#141414] px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50">
+            {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} Xuất Bảng Kê Chi Tiết Giặt Ủi (Excel)
+          </button>
+        </>} />
+      <p className="mb-3 text-xs text-slate-500">
           Nợ cuối kỳ = Nợ đầu kỳ + Giao giặt (Dơ) − Nhận về (Sạch). Cột RW = tổng RW Dơ của tháng (lấy từ bảng Rewash, không tính tiền). Số Dơ/Sạch/RW lấy tự động từ tab Nhập Liệu Daily.
         </p>
-        <div className="flex flex-wrap items-center gap-2">
-        {canEdit && (
-          <button onClick={openCarry} disabled={carryBusy}
-            className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow hover:bg-emerald-700 disabled:opacity-50">
-            {carryBusy && !carry ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Kết chuyển sang tháng sau
-          </button>
-        )}
-        <button onClick={handleExport} disabled={exporting} className="flex items-center gap-1 rounded bg-[#141414] px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50">
-          {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} Xuất Bảng Kê Chi Tiết Giặt Ủi (Excel)
-        </button>
-        </div>
-      </div>
       {carryMsg && <p className={`mb-2 rounded-lg px-3 py-2 text-xs font-medium ${carryMsg.type === 'ok' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>{carryMsg.text}</p>}
       {carry && <CarryOverModal thang={thang} preview={carry} busy={carryBusy} onConfirm={confirmCarry} onClose={() => setCarry(null)} />}
       {exportMsg && <p className="mb-2 rounded bg-amber-50 px-3 py-2 text-xs text-amber-700">{exportMsg}</p>}
@@ -601,6 +620,10 @@ function DailyTab({ thang, catalog, dailyRows, summary, flags, canEdit, onSaved,
 
   return (
     <div onKeyDown={gridKeyNav}>
+      <SubBar views={[
+        { id: 'DAY', label: 'Nhập theo ngày', active: !showView, onClick: () => setShowView(false) },
+        { id: 'QUICK', label: 'Xem nhanh cả tháng', icon: <Eye className="h-3.5 w-3.5" />, active: showView, onClick: () => setShowView(true), title: 'Bảng cả tháng, sửa trực tiếp nhiều ngày' },
+      ]} />
       {/* ---------- THANH CÔNG CỤ: chọn ngày + xem nhanh + lưu (gom trong 1 card) ---------- */}
       <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
@@ -615,10 +638,6 @@ function DailyTab({ thang, catalog, dailyRows, summary, flags, canEdit, onSaved,
             <p className="text-xs text-slate-500">
               Tổng ngày: Dơ <strong className="text-slate-800">{fmtNumber(dayTotals.Do)}</strong> · Sạch <strong className="text-slate-800">{fmtNumber(dayTotals.Sach)}</strong> · RW Dơ <strong className="text-slate-800">{fmtNumber(dayTotals.RW)}</strong> · RW Sạch <strong className="text-slate-800">{fmtNumber(dayTotals.RWSach)}</strong>
             </p>
-            <button onClick={() => setShowView(true)}
-              className="flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-medium text-sky-700 transition-all hover:bg-sky-100">
-              <Eye className="h-4 w-4" /> Xem nhanh báo cáo tháng
-            </button>
             <button onClick={handleSave} disabled={!canEdit || saving || !inMonth}
               className="flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-sm font-bold text-white shadow-md transition-all hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Lưu số liệu ngày
@@ -970,6 +989,12 @@ function DayDetailModal({ row, kind, lgRecord, fileName, thang, flags = {}, canE
           </div>
         </div>
 
+        <p className="mb-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
+          <span className="font-semibold">Chú thích:</span>
+          <span className="flex items-center gap-1"><span className="inline-block h-3 w-5 rounded border border-slate-400 bg-yellow-200" /> Ô đang lệch (App ≠ Nhà giặt): ô App, ô Nhà giặt và ô Lệch cùng tô vàng</span>
+          <span className="flex items-center gap-1"><span className="inline-block h-3 w-5 rounded border border-slate-400 bg-yellow-300" /> App sai (đã sửa)</span>
+          <span className="flex items-center gap-1"><span className="inline-block h-3 w-5 rounded border border-slate-400 bg-purple-300" /> Nhà giặt sai (đã sửa)</span>
+        </p>
         <div className="flex-1 overflow-y-auto rounded border border-slate-200">
           {shown.length === 0 ? (
             <p className="py-8 text-center text-sm text-slate-400">Không có ngày nào lệch 🎉</p>
@@ -998,29 +1023,31 @@ function DayDetailModal({ row, kind, lgRecord, fileName, thang, flags = {}, canE
                   const hasFlag = x.flDo || x.flSach;
                   const bgDo = cellBg(ea, el, 'A', x.flDo, x);
                   const bgSach = cellBg(ea, el, 'B', x.flSach, x);
+                  const dfA = x.curDDo !== 0 ? 'bg-yellow-200' : ''; // ô đang lệch -> tô vàng
+                  const dfB = x.curDSach !== 0 ? 'bg-yellow-200' : '';
                   return (
-                    <tr key={x.d} className={changedApp ? 'bg-yellow-50' : changedLg || (!ok && flLg) ? 'bg-purple-50' : ok ? 'bg-white' : 'bg-red-50'}>
+                    <tr key={x.d} className={changedApp ? 'bg-yellow-50' : changedLg || (!ok && flLg) ? 'bg-purple-50' : 'bg-white'}>
                       <td className={`${td} whitespace-nowrap font-semibold`}>{pad2(x.d)}/{pad2(m)} <span className="font-normal text-slate-400">{weekday(x.d)}</span></td>
-                      <td className={`${td} p-0 ${ea && 'A' in ea ? 'bg-yellow-300' : ''}`}>
+                      <td className={`${td} p-0 ${ea && 'A' in ea ? 'bg-yellow-300' : dfA}`}>
                         {canEdit ? <DecimalInput hideZero={false} data-g="dd" data-r={idx} data-c={0} value={x.curDo} onChange={(e) => setApp(x.d, 'A', e.target.value)} className={inCls} />
                           : <span className="block px-2 text-right">{fmtNumber(x.curDo)}</span>}
                       </td>
-                      <td className={`${td} p-0 ${el && 'A' in el ? 'bg-purple-300' : ''}`}>
+                      <td className={`${td} p-0 ${el && 'A' in el ? 'bg-purple-300' : dfA}`}>
                         {!row.hasDays ? <span className="block px-2 text-right">—</span>
                           : canEdit ? <DecimalInput hideZero={false} data-g="dd" data-r={idx} data-c={1} value={x.curLgDo} onChange={(e) => setLg(x.d, 'A', e.target.value)} className={inCls} />
                             : <span className="block px-2 text-right">{fmtNumber(x.curLgDo)}</span>}
                       </td>
-                      <td className={`${td} text-right ${bgDo && !(ea && 'A' in ea) && !(el && 'A' in el) ? bgDo : ''} ${diffCls(x.curDDo)}`}>{row.hasDays ? fmtDiff(x.curDDo) : '—'}</td>
-                      <td className={`${td} p-0 ${ea && 'B' in ea ? 'bg-yellow-300' : ''}`}>
+                      <td className={`${td} text-right ${dfA || (bgDo && !(ea && 'A' in ea) && !(el && 'A' in el) ? bgDo : '')} ${diffCls(x.curDDo)}`}>{row.hasDays ? fmtDiff(x.curDDo) : '—'}</td>
+                      <td className={`${td} p-0 ${ea && 'B' in ea ? 'bg-yellow-300' : dfB}`}>
                         {canEdit ? <DecimalInput hideZero={false} data-g="dd" data-r={idx} data-c={2} value={x.curSach} onChange={(e) => setApp(x.d, 'B', e.target.value)} className={inCls} />
                           : <span className="block px-2 text-right">{fmtNumber(x.curSach)}</span>}
                       </td>
-                      <td className={`${td} p-0 ${el && 'B' in el ? 'bg-purple-300' : ''}`}>
+                      <td className={`${td} p-0 ${el && 'B' in el ? 'bg-purple-300' : dfB}`}>
                         {!row.hasDays ? <span className="block px-2 text-right">—</span>
                           : canEdit ? <DecimalInput hideZero={false} data-g="dd" data-r={idx} data-c={3} value={x.curLgSach} onChange={(e) => setLg(x.d, 'B', e.target.value)} className={inCls} />
                             : <span className="block px-2 text-right">{fmtNumber(x.curLgSach)}</span>}
                       </td>
-                      <td className={`${td} text-right ${bgSach && !(ea && 'B' in ea) && !(el && 'B' in el) ? bgSach : ''} ${diffCls(x.curDSach)}`}>{row.hasDays ? fmtDiff(x.curDSach) : '—'}</td>
+                      <td className={`${td} text-right ${dfB || (bgSach && !(ea && 'B' in ea) && !(el && 'B' in el) ? bgSach : '')} ${diffCls(x.curDSach)}`}>{row.hasDays ? fmtDiff(x.curDSach) : '—'}</td>
                       <td className={`${td} text-[11px]`}>
                         {!row.hasDays ? '' : (
                           <span className="flex items-center justify-between gap-2">
@@ -1403,27 +1430,30 @@ function ReconTab({ thang, catalog, summary, dailyRows, flags, canEdit, onSaved 
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <label className="flex cursor-pointer items-center gap-1 rounded border border-blue-400 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100">
-          {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileUp className="h-3.5 w-3.5" />}
-          Upload Báo Cáo Nhà Giặt (PDF/Excel)
-          <input type="file" accept=".xlsx,.xls,.csv,application/pdf" className="hidden"
-            onChange={(e) => { handleUpload(e.target.files?.[0]); e.target.value = ''; }} />
-        </label>
-        {data && (
-          <>
-            <button onClick={() => setQuick(true)} className="flex items-center gap-1 rounded border border-[#141414] bg-white px-3 py-1.5 text-xs font-bold hover:bg-[#E4E3E0]">
-              <Eye className="h-3.5 w-3.5" /> Xem nhanh
-            </button>
-            <button onClick={handleExport} className="flex items-center gap-1 rounded bg-[#141414] px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800">
-              <Download className="h-3.5 w-3.5" /> Xuất Báo Cáo Đối Soát Excel
-            </button>
+      <SubBar
+        views={[
+          { id: 'main', label: 'Bảng chính', active: kind === 'main', disabled: !data, onClick: () => setKind('main'), badge: data ? (diffMain > 0 ? { text: `lệch ${diffMain}`, tone: 'red' } : { text: 'khớp', tone: 'green' }) : null },
+          { id: 'rw', label: 'Rewash', active: kind === 'rw', disabled: !data || !hasRw, onClick: () => setKind('rw'), title: data && !hasRw ? 'File nhà giặt không có bảng Rewash' : '', badge: data && hasRw ? (diffRw > 0 ? { text: `lệch ${diffRw}`, tone: 'red' } : { text: 'khớp', tone: 'green' }) : null },
+          { id: 'quick', label: 'Xem nhanh (có giá tiền)', icon: <Eye className="h-3.5 w-3.5" />, active: quick, disabled: !data, onClick: () => setQuick(true) },
+        ]}
+        actions={<>
+          {data && (
             <label className="flex cursor-pointer items-center gap-1 text-xs">
               <input type="checkbox" checked={onlyDiff} onChange={(e) => setOnlyDiff(e.target.checked)} /> Chỉ hiện dòng lệch
             </label>
-          </>
-        )}
-      </div>
+          )}
+          {data && (
+            <button onClick={handleExport} className="flex items-center gap-1 rounded bg-[#141414] px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800">
+              <Download className="h-3.5 w-3.5" /> Xuất Excel đối soát
+            </button>
+          )}
+          <label className="flex cursor-pointer items-center gap-1 rounded border border-blue-400 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100">
+            {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileUp className="h-3.5 w-3.5" />}
+            {data ? 'Upload file nhà giặt khác' : 'Upload file nhà giặt (PDF/Excel)'}
+            <input type="file" accept=".xlsx,.xls,.csv,application/pdf" className="hidden"
+              onChange={(e) => { handleUpload(e.target.files?.[0]); e.target.value = ''; }} />
+          </label>
+        </>} />
 
       {error && (
         <div className="mb-3 flex items-center justify-between rounded border border-red-500 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -1439,20 +1469,6 @@ function ReconTab({ thang, catalog, summary, dailyRows, flags, canEdit, onSaved 
         </div>
       ) : (
         <>
-          <div className="mb-3 flex gap-2">
-            {['main', 'rw'].map((k) => {
-              const cnt = k === 'main' ? diffMain : diffRw;
-              const disabled = k === 'rw' && !hasRw;
-              return (
-                <button key={k} disabled={disabled} onClick={() => setKind(k)}
-                  className={`rounded-lg border px-4 py-1.5 text-xs font-bold ${kind === k ? 'border-[#141414] bg-[#141414] text-white' : 'border-slate-300 bg-white hover:bg-slate-100'} disabled:cursor-not-allowed disabled:opacity-40`}
-                  title={disabled ? 'File nhà giặt không có bảng Rewash' : ''}>
-                  {KINDS[k].label}{disabled ? ' (không có)' : cnt > 0 ? ` · lệch ${cnt}` : ' · khớp'}
-                </button>
-              );
-            })}
-          </div>
-
           <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className={`rounded-xl border p-3 shadow ${diffCount === 0 ? 'border-emerald-300 bg-emerald-50' : 'border-red-300 bg-red-50'}`}>
               <p className="text-xs font-mono uppercase text-slate-500">Kết quả đối soát — {KINDS[kind].label}</p>
@@ -1624,13 +1640,21 @@ export default function LaundryModule() {
         </button>
       </div>
 
-      <div className="mb-3 flex flex-wrap gap-1 border-b border-[#141414]">
-        {TABS.map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)}
-            className={`px-4 py-2 text-xs font-bold ${tab === t.id ? 'bg-[#141414] text-white' : 'bg-white text-[#141414] hover:bg-[#E4E3E0]'} border border-b-0 border-[#141414]`}>
-            {t.label}
-          </button>
-        ))}
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3 print:hidden">
+        {TABS.map((t) => {
+          const on = tab === t.id;
+          return (
+            <button key={t.id} onClick={() => setTab(t.id)}
+              className={`relative flex items-center gap-3 rounded-xl border-2 px-4 py-3 text-left shadow-sm transition-all ${on ? 'border-[#141414] bg-[#141414] text-white shadow-md' : 'border-slate-300 bg-white text-[#141414] hover:border-[#141414] hover:shadow'}`}>
+              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${on ? 'bg-white/15' : 'bg-slate-100'}`}><t.Icon className="h-5 w-5" /></span>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold">{t.label}</span>
+                <span className={`block truncate text-[11px] ${on ? 'text-white/70' : 'text-slate-500'}`}>{t.desc}</span>
+              </span>
+              {on && <span className="absolute -bottom-[9px] left-1/2 h-4 w-4 -translate-x-1/2 rotate-45 border-b-2 border-r-2 border-[#141414] bg-[#141414]" />}
+            </button>
+          );
+        })}
       </div>
 
       {error && (
